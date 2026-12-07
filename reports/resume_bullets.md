@@ -10,8 +10,8 @@
 - Simulated 1,000 A/A tests to show that daily peeking inflates false positives to 26%, and
   implemented an always-valid mSPRT that holds them at 2%.
 - Built and compared 9 uplift models (S/T/X/DR-learners, causal forest, linear baselines). The
-  best reached Qini 0.094 against −0.004 for random, and its uplift deciles matched AIPW
-  estimates within the 95% CIs.
+  best reached Qini 0.094 against −0.004 for random. Checked calibration with AIPW
+  confidence intervals: 7 of 10 deciles fell inside them.
 - Reproduced the Diemert et al. (2021) benchmark protocol and confirmed that separating strong
   uplift models takes more than 1M test users.
 - Built a Streamlit targeting simulator: reaching the top 30% of users by predicted uplift

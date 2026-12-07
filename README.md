@@ -58,8 +58,8 @@ flowchart LR
 | Random | −0.004 | −0.002 | 0.85 pts | 0.99 pts |
 
 All learners are within about 1 seed-SD of each other (S-learner Qini over 3 seeds: 0.093 ± 0.003).
-Predicted uplift is well calibrated: the top decile predicts +5.9 points and shows +6.4
-(CI 5.9–6.8). Deciles 6–10 show no effect.
+Predicted uplift is close to calibrated: the top decile predicts +5.9 points and shows +6.4
+(CI 5.9–6.8), so it slightly underestimates. Deciles 6–10 show no effect.
 
 | Policy | Share of incremental visits | vs random |
 |---|---|---|
