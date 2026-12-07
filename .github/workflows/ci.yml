@@ -9,6 +9,6 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt && pip install -e .
       - run: ruff check abkit tests app
-      - run: pytest -q --cov=abkit --cov-report=term-missing
+      - run: pytest -q --cov --cov-report=term-missing
