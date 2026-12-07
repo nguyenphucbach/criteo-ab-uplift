@@ -237,8 +237,162 @@ NB03 = [
              "      f\"({headline[0.3]['vs_random']:.1f}x random targeting).\")"),
 ]
 
+NB04 = [
+    ("md", "# 04 · Extensions: reproducing the paper, uncertainty on uplift, conversion\n\n"
+           "1. **Reproduce Diemert et al. (2021)** ([arXiv 2111.10106](https://arxiv.org/abs/2111.10106)): "
+           "dataset facts, treatment predictability (their Table 3), outcome predictability (Table 4), and "
+           "the uplift protocol of Sec. 5.2 (linear TM/CVT/MOM models, 80/20 split, stratified 5-fold grid "
+           "search, separability over test sizes, their Fig. 4). The paper reports the uplift results only "
+           "as a plot, so we compare protocols and conclusions, not a table of numbers.\n"
+           "2. **Uncertainty on uplift:** a DR-learner with AIPW confidence intervals per segment, and a "
+           "causal forest (EconML) with per-user intervals; is predicted uplift calibrated?\n"
+           "3. **Conversion uplift** (the plan's stretch goal)."),
+    ("code", SETUP + r'''import time
+from sklearn.model_selection import train_test_split
+from abkit import uplift, paper
+df = load()
+X_all, t_all = df[FEATURES].values, df.treatment.values
+paper_res = {}'''),
+    ("md", "## 1a. Dataset facts: paper vs this data"),
+    ("code", r'''facts = pd.DataFrame({
+    'paper (Table 1 / Sec. 3)': ['13,979,592', '85%', '4.70%', '0.29%', '68.7% / 37.2%'],
+    'this data': [f'{len(df):,}', f'{t_all.mean():.2%}', f'{df.visit.mean():.2%}', f'{df.conversion.mean():.2%}',
+                  f"{df.visit[t_all==1].mean()/df.visit[t_all==0].mean()-1:.1%} / {df.conversion[t_all==1].mean()/df.conversion[t_all==0].mean()-1:.1%}"],
+}, index=['rows', 'treatment ratio', 'visit rate', 'conversion rate', 'relative avg. uplift (visit / conversion)'])
+facts.to_csv(RES / 'paper_facts.csv'); facts'''),
+    ("md", "Rows, treatment ratio and outcome rates match. The paper's relative average uplift "
+           "(68.7% / 37.2%) does not match the plain (treated rate / control rate − 1) we get "
+           "(27.1% / 59.4%); the paper does not define that row, so it likely uses a different formula."),
+    ("md", "## 1b. Treatment predictability (paper Table 3: C2ST on 300 samples, p = 0.137)"),
+    ("code", r'''c2 = paper.c2st(X_all, t_all, n_samples=300, n_rep=300)
+paper_res['c2st'] = c2
+pd.DataFrame({'paper (300 samples)': {'median loss, treatment': 0.42307, 'median loss, random': 0.42269, 'p-value': 0.13667},
+              'ours (300 samples)': {'median loss, treatment': c2['median_loss_treatment'], 'median loss, random': c2['median_loss_random'], 'p-value': c2['p_value']}})'''),
+    ("md", "At 300 samples both tests find nothing. With the full 14M rows (notebook 01) a classifier "
+           "reaches AUC ≈ 0.508 with a CI that excludes 0.5: a leak too small for a 300-sample test to "
+           "see, but real. The paper says v2 removed the v1 leak by subsampling every test to one "
+           "treatment ratio; at full scale a faint signal remains."),
+    ("md", "## 1c. Outcome predictability (paper Table 4: log-loss improvement over a dummy classifier)"),
+    ("code", r'''import lightgbm as lgb
+tr, te = train_test_split(np.arange(len(df)), train_size=0.8, random_state=0, stratify=2 * t_all + df.visit.values)
+imp = {}
+for m in ('visit', 'conversion'):
+    y = df[m].values
+    imp[m] = {'paper': {'visit': 34.74, 'conversion': 32.22}[m],
+              'ours, logistic regression': paper.dummy_improvement(X_all[tr], y[tr], X_all[te], y[te]),
+              'ours, LightGBM': paper.dummy_improvement(X_all[tr], y[tr], X_all[te], y[te],
+                    lgb.LGBMClassifier(n_estimators=300, num_leaves=63, learning_rate=0.05, verbose=-1))}
+paper_res['dummy_improvement'] = imp
+pd.DataFrame(imp).T'''),
+    ("md", "## 1d. Uplift protocol of Sec. 5.2\n\n80/20 split. Grid search with stratified 5-fold CV "
+           "(treatment × visit), run on a 1M-row stratified subsample of the train set for time, then "
+           "each model is refit on the full 11.2M-row train set. The paper's metric is a \"separate, "
+           "relative\" AUUC whose formula it does not give; we report the Qini coefficient and AUUC as "
+           "defined in scikit-uplift. The paper's raw features (4 continuous + 100 random projections of "
+           "one-hot categoricals) are not in the public file, so all models use `f0`–`f11`."),
+    ("code", r'''y = df.visit.values
+Xtr, ytr, ttr, Xte, yte, tte = X_all[tr], y[tr], t_all[tr], X_all[te], y[te], t_all[te]
+sub = np.random.default_rng(0).choice(len(tr), min(1_000_000, len(tr)), replace=False)
+grids, scores = {}, {}
+for Model, (param, grid) in paper.PAPER_MODELS.items():
+    g = paper.grid_search(Model, param, grid, Xtr[sub], ytr[sub], ttr[sub]); grids[Model.name] = g
+    best = g.loc[g.cv_qini.idxmax(), param]
+    scores[Model.name] = Model(**{param: best}).fit(Xtr, ytr, ttr).predict(Xte)
+    print(Model.name, param, best)
+scores['S-learner (LightGBM)'] = uplift.SLearner(seed=0).fit(Xtr, ytr, ttr).predict(Xte)
+scores['Random'] = np.random.default_rng(0).random(len(yte))
+pd.concat(grids, names=['model']).reset_index(level=0)'''),
+    ("code", r'''rep = pd.DataFrame({k: uplift.evaluate(yte, tte, s) for k, s in scores.items()}).T.sort_values('qini', ascending=False)
+rep.to_csv(RES / 'paper_protocol.csv'); paper_res['protocol'] = rep.to_dict(); rep'''),
+    ("code", r'''sizes = [1_000, 5_000, 50_000, 1_000_000, len(yte)]
+sep = paper.separability(scores, yte, tte, sizes, n_rep=20)
+sep.to_csv(RES / 'paper_separability.csv', index=False)
+fig, ax = plt.subplots(figsize=(7, 4))
+for i, (name, g) in enumerate(sep.groupby('model', sort=False)):
+    x = np.arange(len(sizes)) + (i - 2) * 0.08
+    ax.errorbar(x, g['mean'], yerr=[g['mean'] - g.low, g.high - g['mean']], fmt='o', capsize=3, label=name)
+ax.set_xticks(range(len(sizes)), ['1k', '5k', '50k', '1M', f'{len(yte)/1e6:.1f}M (full)'])
+ax.axhline(0, color='k', lw=0.8); ax.set_xlabel('test sample size'); ax.set_ylabel('Qini coefficient (95% band over 20 draws)')
+ax.legend(frameon=False, fontsize=8); fig.tight_layout(); fig.savefig(FIG / 'paper_separability.png')'''),
+    ("code", r'''def overlap(size, a, b):
+    g = sep[sep['size'] == size].set_index('model')
+    return not (g.loc[a, 'low'] > g.loc[b, 'high'] or g.loc[b, 'low'] > g.loc[a, 'high'])
+lin = [m for m in scores if m not in ('Random', 'S-learner (LightGBM)')]
+sep_table = pd.DataFrame({s: {'best linear vs random overlap': overlap(s, rep.index[rep.index.isin(lin)][0], 'Random'),
+                              'LightGBM vs best linear overlap': overlap(s, 'S-learner (LightGBM)', rep.index[rep.index.isin(lin)][0])}
+                          for s in sorted(sep['size'].unique())[:-1]})
+paper_res['separability'] = sep_table.to_dict(); save('paper', paper_res); sep_table'''),
+    ("md", "**Reading this.** The paper's conclusion was that uplift models are indistinguishable "
+           "below about 1M test points and separate only above that. The bands above test the same "
+           "claim on our split; the table says at which size the intervals stop overlapping."),
+    ("md", "## 2. Uncertainty on uplift\n\n### 2a. DR-learner and AIPW segment CIs\n\n"
+           "Same 60/20/20 split as notebook 03. Doubly robust (AIPW) pseudo-outcomes on the *test* set, "
+           "built from outcome models fit on train only, give an unbiased estimate of the average uplift "
+           "in any group of test users, with a standard error. Grouping by predicted-uplift decile "
+           "checks calibration with honest CIs."),
+    ("code", r'''train, val, test = uplift.split(df, outcome='visit')
+Xtr, ytr, ttr = train[FEATURES].values, train.visit.values, train.treatment.values
+Xte, yte, tte = test[FEATURES].values, test.visit.values, test.treatment.values
+t0 = time.perf_counter(); dr = uplift.DRLearner(seed=0).fit(Xtr, ytr, ttr); s_dr = dr.predict(Xte)
+print(f'DR-learner fit {time.perf_counter()-t0:.0f}s', uplift.evaluate(yte, tte, s_dr))
+tl = uplift.TLearner(seed=0).fit(Xtr, ytr, ttr)
+psi = uplift.dr_pseudo_outcomes(yte, tte, tl.m0.predict_proba(Xte)[:, 1], tl.m1.predict_proba(Xte)[:, 1], ttr.mean())
+dec = pd.qcut(-pd.Series(s_dr).rank(method='first'), 10, labels=False) + 1
+seg = uplift.segment_effects(psi, dec.values).assign(predicted=pd.Series(s_dr).groupby(dec.values).mean())
+seg.to_csv(RES / 'dr_segments.csv'); seg'''),
+    ("code", r'''fig, ax = plt.subplots(figsize=(6, 3.6))
+ax.errorbar(seg.index, seg.effect, yerr=[seg.effect - seg.ci_low, seg.ci_high - seg.effect], fmt='o', capsize=3, label='AIPW effect (95% CI)')
+ax.plot(seg.index, seg.predicted, 's--', color='#C44E52', label='DR-learner prediction')
+ax.axhline(0, color='k', lw=0.8); ax.set_xlabel('predicted-uplift decile (1 = highest)'); ax.set_ylabel('visit uplift')
+ax.legend(frameon=False); fig.tight_layout(); fig.savefig(FIG / 'dr_calibration.png')
+covered = ((seg.ci_low <= seg.predicted) & (seg.predicted <= seg.ci_high)).mean()
+print(f'{covered:.0%} of deciles have the prediction inside the AIPW 95% CI')'''),
+    ("md", "### 2b. Causal forest (EconML) with per-user intervals\n\nTrained on a 1M-row subsample of "
+           "train for time (the forest does not scale like LightGBM). Treatment is randomized, so the "
+           "treatment model is the constant design propensity."),
+    ("code", r'''from econml.dml import CausalForestDML
+from sklearn.dummy import DummyClassifier
+rng = np.random.default_rng(0); i_tr = rng.choice(len(Xtr), min(1_000_000, len(Xtr)), replace=False)
+t0 = time.perf_counter()
+cf = CausalForestDML(model_y=lgb.LGBMRegressor(n_estimators=200, num_leaves=63, verbose=-1),
+                     model_t=DummyClassifier(strategy='prior'), discrete_treatment=True,
+                     n_estimators=200, min_samples_leaf=500, max_samples=0.2, cv=2, random_state=0, n_jobs=-1)
+cf.fit(ytr[i_tr], ttr[i_tr], X=Xtr[i_tr]); print(f'causal forest fit {time.perf_counter()-t0:.0f}s')
+s_cf = cf.effect(Xte).ravel()
+i_te = rng.choice(len(Xte), min(200_000, len(Xte)), replace=False)
+lo, hi = cf.effect_interval(Xte[i_te], alpha=0.05)
+lo, hi = lo.ravel(), hi.ravel()
+cf_res = {**uplift.evaluate(yte, tte, s_cf), 'share_ci_above_0': float((lo > 0).mean()),
+          'share_ci_below_0': float((hi < 0).mean()), 'median_ci_width': float(np.median(hi - lo))}
+cf_res'''),
+    ("code", r'''dec_cf = pd.qcut(-pd.Series(s_cf).rank(method='first'), 10, labels=False) + 1
+seg_cf = uplift.segment_effects(psi, dec_cf.values).assign(predicted=pd.Series(s_cf).groupby(dec_cf.values).mean())
+seg_cf.to_csv(RES / 'cf_segments.csv')
+board_u = pd.DataFrame({'DR-learner': uplift.evaluate(yte, tte, s_dr), 'Causal forest (1M train)': cf_res}).T[['qini', 'auuc', 'uplift@10%', 'uplift@30%']]
+save('uncertainty', {'dr': uplift.evaluate(yte, tte, s_dr), 'dr_deciles_covered': covered, 'causal_forest': cf_res,
+                     'dr_top_decile': seg.iloc[0].to_dict(), 'cf_top_decile': seg_cf.iloc[0].to_dict()})
+board_u'''),
+    ("md", "## 3. Conversion uplift (stretch goal)\n\nConversions are rare (0.29%), so the test set holds only "
+           "about 8k converters. Same learners, split stratified on treatment × conversion; a bootstrap "
+           "over test users gives a CI on each Qini coefficient."),
+    ("code", r'''del train, val, test
+trc, vac, tec = uplift.split(df, outcome='conversion')
+Xtr, ytr, ttr = trc[FEATURES].values, trc.conversion.values, trc.treatment.values
+Xte, yte, tte = tec[FEATURES].values, tec.conversion.values, tec.treatment.values
+print(f'{yte.sum():,} converters in test')
+conv_scores = {M.name: M(seed=0).fit(Xtr, ytr, ttr).predict(Xte) for M in [*uplift.MODELS, uplift.DRLearner]}
+rng = np.random.default_rng(0); boots = [rng.integers(0, len(yte), len(yte)) for _ in range(30)]
+rows = []
+for name, s in conv_scores.items():
+    b = [uplift.qini_coefficient(yte[i], tte[i], s[i]) for i in boots]
+    rows.append({'model': name, **uplift.evaluate(yte, tte, s), 'qini_ci_low': np.quantile(b, 0.025), 'qini_ci_high': np.quantile(b, 0.975)})
+conv = pd.DataFrame(rows).sort_values('qini', ascending=False); conv.to_csv(RES / 'conversion_leaderboard.csv', index=False)
+save('conversion', {'converters_in_test': int(yte.sum()), 'leaderboard': conv.to_dict('records')})
+conv'''),
+]
+
 NOTEBOOKS = {"01": ("01_data_validation", NB01), "02": ("02_ab_test_analysis", NB02),
-             "03": ("03_uplift_modeling", NB03)}
+             "03": ("03_uplift_modeling", NB03), "04": ("04_extensions", NB04)}
 
 
 def build(key: str) -> None:
