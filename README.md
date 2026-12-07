@@ -11,7 +11,7 @@ visits, **2.9×** as many as targeting 30% at random.
 
 ```mermaid
 flowchart LR
-    A[criteo.csv.gz<br/>3.2 GB, 14M rows] -->|src/ingest.py<br/>DuckDB or PySpark| B[(Parquet<br/>partitioned by treatment)]
+    A[criteo.csv.gz<br/>3.2 GB, 14M rows] -->|abkit/ingest.py<br/>DuckDB or PySpark| B[(Parquet<br/>partitioned by treatment)]
     B --> C[01 Validation<br/>SRM, SMD, randomization AUC,<br/>compliance, power]
     C --> D[02 A/B analysis<br/>z-test, bootstrap, CUPED,<br/>CACE, Holm, peeking/mSPRT]
     B --> E[03 Uplift<br/>S/T/X-learner, class transf.<br/>Qini, AUUC]
@@ -75,7 +75,7 @@ at k = 11%, at about $6.2k, while random targeting at the same k loses money.
 | ![Deciles](reports/figures/deciles.png) | ![Peeking](reports/figures/peeking.png) |
 
 **Engine benchmark** (mean outcome by group over 14M rows, each engine in a fresh process,
-Ubuntu 24.04 on WSL2, 16 cores; `python -m src.bench`):
+Ubuntu 24.04 on WSL2, 16 cores; `python -m abkit.bench`):
 
 | Engine | Time | Peak memory (Python process) |
 |---|---|---|
@@ -93,23 +93,23 @@ DuckDB wins. Spark's job overhead only pays off when the data is spread across a
 ```bash
 python -m venv .venv && .venv/Scripts/activate      # or source .venv/bin/activate
 pip install -r requirements.txt
-python -m src.ingest            # download (311 MB) + CSV -> Parquet, checks 13,979,592 rows
-python -m src.bench             # engine benchmark
+python -m abkit.ingest            # download (311 MB) + CSV -> Parquet, checks 13,979,592 rows
+python -m abkit.bench             # engine benchmark
 python notebooks/build.py       # executes the 3 notebooks, writes reports/results + figures
 streamlit run app/streamlit_app.py
 pytest -q
 ```
 
 PySpark is optional (`pip install -r requirements-spark.txt`, Java 17;
-`python -m src.ingest --engine spark`). On Windows, run it in WSL: native Windows Spark also
+`python -m abkit.ingest --engine spark`). On Windows, run it in WSL: native Windows Spark also
 needs Hadoop's `winutils.exe` and `hadoop.dll`.
 
 ## Repo layout
 
 ```
-src/ingest.py   CSV -> Parquet (DuckDB / Spark), loader     src/checks.py   SRM, SMD, randomization AUC, compliance
-src/ab_stats.py z-test, CIs, bootstrap, MDE, Lin/CUPED,     src/uplift.py   meta-learners, Qini/AUUC, deciles
-                CACE, Holm, peeking, mSPRT                  src/policy.py   targeting + profit simulation
+abkit/ingest.py CSV -> Parquet (DuckDB / Spark), loader     abkit/checks.py  SRM, SMD, randomization AUC, compliance
+abkit/ab_stats.pyz-test, CIs, bootstrap, MDE, Lin/CUPED,     abkit/uplift.py  meta-learners, Qini/AUUC, deciles
+                CACE, Holm, peeking, mSPRT                  abkit/policy.py  targeting + profit simulation
 notebooks/      3 executed notebooks (built by build.py)    app/            Streamlit policy simulator
 reports/        writeup.md, results/*.csv|json, figures/    tests/          pytest (Qini checked against scikit-uplift)
 ```

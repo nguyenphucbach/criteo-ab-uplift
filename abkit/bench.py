@@ -1,6 +1,6 @@
 """Benchmark one aggregation (mean visit/conversion by treatment) across engines.
 
-    python -m src.bench          # writes reports/results/benchmark.csv
+    python -m abkit.bench          # writes reports/results/benchmark.csv
 
 Each engine runs in a fresh subprocess so peak memory is measured cleanly."""
 from __future__ import annotations
@@ -12,7 +12,7 @@ import time
 
 import pandas as pd
 
-from src.ingest import PARQUET, RAW, ROOT, parquet_sql
+from abkit.ingest import PARQUET, RAW, ROOT, parquet_sql
 
 TASKS = {
     "pandas (CSV)": "pandas_csv",
@@ -35,12 +35,12 @@ def _run(task: str) -> dict:
     elif task == "duckdb":
         import duckdb
         res = duckdb.connect().sql(
-            f"SELECT treatment, avg(visit), avg(conversion) FROM {parquet_sql()} GROUP BY 1"
+            f"SELECT treatment, avg(visit), avg(conversion) FROM {parquet_sql(PARQUET)} GROUP BY 1"
         ).df()
-    elif task == "spark":
+    elif task == "spark":  # pragma: no cover - needs Java 17
         from pyspark.sql import functions as F
 
-        from src.ingest import spark_session
+        from abkit.ingest import spark_session
         spark = spark_session("criteo-bench")
         t0 = time.perf_counter()  # exclude JVM start-up
         res = spark.read.parquet(str(PARQUET)).groupBy("treatment") \
@@ -48,7 +48,7 @@ def _run(task: str) -> dict:
     secs = time.perf_counter() - t0
     if sys.platform == "win32":
         peak = psutil.Process().memory_info().peak_wset
-    else:
+    else:  # pragma: no cover - platform branch
         import resource
         peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024  # KiB on Linux
     assert len(res) == 2
@@ -61,7 +61,7 @@ def main() -> None:
         return
     rows = []
     for label, task in TASKS.items():
-        p = subprocess.run([sys.executable, "-m", "src.bench", task], cwd=ROOT,
+        p = subprocess.run([sys.executable, "-m", "abkit.bench", task], cwd=ROOT,
                            capture_output=True, text=True)
         if p.returncode != 0:
             print(f"{label}: skipped ({p.stderr.strip().splitlines()[-1][:120]})")

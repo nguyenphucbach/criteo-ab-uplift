@@ -1,7 +1,7 @@
 """Download the Criteo Uplift v2.1 CSV and rebuild the Parquet from scratch.
 
-    python -m src.ingest                 # DuckDB engine (default, no Java needed)
-    python -m src.ingest --engine spark  # PySpark local mode (needs Java 17)
+    python -m abkit.ingest                 # DuckDB engine (default, no Java needed)
+    python -m abkit.ingest --engine spark  # PySpark local mode (needs Java 17)
 
 Writes data/criteo.parquet/treatment={0,1}/*.parquet and a fixed 10% sample.
 """
@@ -61,7 +61,7 @@ def build_duckdb(raw: Path = RAW, out: Path = PARQUET, sample: Path = SAMPLE) ->
     )
 
 
-def spark_session(app: str = "criteo"):
+def spark_session(app: str = "criteo"):  # pragma: no cover - needs Java 17
     """Local Spark. On Windows, JDK 16+ opens its selector over a Unix socket in the
     temp folder, which fails when that path has spaces; point it at a plain folder.
     Writing (and reading) local files on Windows also needs Hadoop's winutils.exe
@@ -77,7 +77,7 @@ def spark_session(app: str = "criteo"):
             .config("spark.driver.memory", "8g").getOrCreate())
 
 
-def build_spark(raw: Path = RAW, out: Path = PARQUET, sample: Path = SAMPLE) -> None:
+def build_spark(raw: Path = RAW, out: Path = PARQUET, sample: Path = SAMPLE) -> None:  # pragma: no cover
     from pyspark.sql import functions as F
 
     spark = spark_session("criteo-ingest")
@@ -116,10 +116,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--engine", choices=["duckdb", "spark"], default="duckdb")
     args = ap.parse_args()
-    download()
+    download(URL, RAW)
     t0 = time.perf_counter()
-    (build_spark if args.engine == "spark" else build_duckdb)()
-    n = row_count()
+    (build_spark if args.engine == "spark" else build_duckdb)(RAW, PARQUET, SAMPLE)
+    n = row_count(PARQUET)
     print(f"{args.engine}: wrote {n:,} rows in {time.perf_counter() - t0:.1f}s")
     assert n == N_ROWS, f"expected {N_ROWS:,} rows, got {n:,}"
 

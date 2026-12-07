@@ -3,7 +3,7 @@
     python notebooks/build.py            # all notebooks
     python notebooks/build.py 02         # just one
 
-Notebooks only call tested functions in src/ and show results; every number they
+Notebooks only call tested functions in abkit/ and show results; every number they
 print is also saved to reports/results/ for the README and the app."""
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import sys, json, warnings
 sys.path.insert(0, '..')
 warnings.filterwarnings('ignore')
 import numpy as np, pandas as pd, matplotlib.pyplot as plt
-from src.ingest import ROOT, load, FEATURES, N_ROWS
+from abkit.ingest import ROOT, load, FEATURES, N_ROWS
 RES = ROOT / 'reports' / 'results'; FIG = ROOT / 'reports' / 'figures'
 RES.mkdir(parents=True, exist_ok=True); FIG.mkdir(parents=True, exist_ok=True)
 pd.set_option('display.float_format', lambda v: f'{v:.6g}')
@@ -32,7 +32,7 @@ NB01 = [
     ("md", "# 01 · Data validation\n\nIs the Criteo Uplift v2.1 experiment valid enough to read its results? "
            "This notebook checks the data, then runs the standard pre-analysis checks: sample ratio "
            "mismatch, covariate balance, a randomization classifier, non-compliance and power."),
-    ("code", SETUP + "from src import checks, ab_stats\ndf = load()\nprint(f'{len(df):,} rows'); assert len(df) == N_ROWS"),
+    ("code", SETUP + "from abkit import checks, ab_stats\ndf = load()\nprint(f'{len(df):,} rows'); assert len(df) == N_ROWS"),
     ("md", "## Data dictionary\n\n| Column | Type | Meaning |\n|---|---|---|\n"
            "| `f0`–`f11` | float32 | Anonymized, randomly projected user features (no business meaning) |\n"
            "| `treatment` | int8 | 1 = eligible for ads, 0 = held-out control (randomized) |\n"
@@ -45,7 +45,7 @@ NB01 = [
              "    conversion_rate=('conversion', 'mean'), exposure_rate=('exposure', 'mean'))\n"
              "by_group.to_csv(RES / 'by_group.csv'); by_group"),
     ("md", "## Engine benchmark\n\nMean outcome by group over all 14M rows, each engine in a fresh process "
-           "(`python -m src.bench`)."),
+           "(`python -m abkit.bench`)."),
     ("code", "bench = pd.read_csv(RES / 'benchmark.csv'); bench"),
     ("md", "## 1. Sample ratio mismatch\n\nThe 85/15 split is by design, so the test compares the treated "
            "share with the documented share (84.6% in the plan; the Criteo paper describes 85%), not with 50%."),
@@ -93,7 +93,7 @@ NB02 = [
     ("md", "# 02 · A/B test analysis\n\nIntent-to-treat effect of ad eligibility (`treatment`) on visits "
            "and conversions, with variance reduction, the effect of actually seeing an ad (CACE), "
            "multiple-testing correction and a peeking simulation."),
-    ("code", SETUP + "from src import ab_stats\ndf = load()\nt = df.treatment.values.astype(bool)\nn_t, n_c = t.sum(), (~t).sum()"),
+    ("code", SETUP + "from abkit import ab_stats\ndf = load()\nt = df.treatment.values.astype(bool)\nn_t, n_c = t.sum(), (~t).sum()"),
     ("md", "## 1. Average treatment effect: z-test, Wald CI, bootstrap CI"),
     ("code", "ate = {}\nfor m in ('visit', 'conversion'):\n"
              "    y = df[m].values\n"
@@ -153,7 +153,7 @@ NB03 = [
     ("md", "# 03 · Uplift modeling, targeting policy and explainability\n\n"
            "Who should see ads? Models predict each user's uplift on `visit`; we compare them on a "
            "held-out test set with Qini/AUUC, then simulate targeting the top k%."),
-    ("code", SETUP + "import time\nfrom src import uplift, policy\n"
+    ("code", SETUP + "import time\nfrom abkit import uplift, policy\n"
              "df = load()\ntrain, val, test = uplift.split(df, outcome='visit')\n"
              "del df\nprint(len(train), len(val), len(test))\n"
              "Xtr, ytr, ttr = train[FEATURES].values, train.visit.values, train.treatment.values\n"

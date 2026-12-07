@@ -12,7 +12,7 @@ judged on data where we never see the same user both treated and untreated.
 
 - **Source:** the 3.2 GB CSV (311 MB gzipped). It is converted once to Parquet partitioned by
   treatment: 141 MB, with the row count asserted.
-  - DuckDB does this in 11 s (`python -m src.ingest`).
+  - DuckDB does this in 11 s (`python -m abkit.ingest`).
   - PySpark local mode on WSL2 takes 108 s (`--engine spark`), because gzip cannot be split and
     the CSV read runs on one core.
 - **Analysis access:** all analysis reads Parquet through DuckDB. Benchmark for a group-by over
@@ -26,7 +26,7 @@ judged on data where we never see the same user both treated and untreated.
   | pandas reading the CSV | 9.5 s | 855 MB |
 
   On a single machine, Spark's job overhead dominates. Its value is in scaling out to a cluster.
-- **Code:** statistics live in `src/` as tested functions (19 tests). The Qini/AUUC code is
+- **Code:** statistics live in the `abkit` package as tested functions (19 tests). The Qini/AUUC code is
   checked against scikit-uplift, the CI code against statsmodels, and coverage against
   simulation. Notebooks only call them.
 
@@ -96,7 +96,7 @@ judged on data where we never see the same user both treated and untreated.
 ## Reproduce
 
 ```
-python -m src.ingest
+python -m abkit.ingest
 python notebooks/build.py
 streamlit run app/streamlit_app.py
 ```

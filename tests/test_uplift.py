@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src import policy, uplift
+from abkit import policy, uplift
 
 
 @pytest.fixture(scope="module")
@@ -42,6 +42,21 @@ def test_learners_beat_random(synthetic, Model):
     m = Model(seed=0, n_estimators=50, min_child_samples=100).fit(X[:30000], y[:30000], t[:30000])
     s = m.predict(X[30000:])
     assert uplift.qini_coefficient(y[30000:], t[30000:], s) > 0.1
+
+
+def test_random_model_is_reproducible(synthetic):
+    X, y, t = synthetic
+    m = uplift.RandomModel(seed=3).fit(X, y, t)
+    assert np.array_equal(m.predict(X), m.predict(X))
+
+
+def test_decile_table_tracks_true_uplift(synthetic):
+    X, y, t = synthetic
+    dec = uplift.decile_table(y, t, X[:, 0])
+    assert list(dec.decile) == list(range(1, 11)) and dec.n.sum() == len(y)
+    top, bottom = dec.observed.iloc[:5].mean(), dec.observed.iloc[5:].mean()
+    assert top == pytest.approx(0.10, abs=0.02) and bottom == pytest.approx(0.0, abs=0.01)
+    assert (dec.ci_low <= dec.observed).all() and (dec.observed <= dec.ci_high).all()
 
 
 def test_split_sizes_and_strata():

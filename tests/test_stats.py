@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 from statsmodels.stats.proportion import proportions_ztest
 
-from src import ab_stats, checks
+from abkit import ab_stats, checks
 
 
 def test_srm_passes_on_designed_ratio_and_flags_mismatch():

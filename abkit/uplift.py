@@ -130,6 +130,50 @@ class XLearner:
         return self.e * self.tau0.predict(X) + (1 - self.e) * self.tau1.predict(X)
 
 
+def dr_pseudo_outcomes(y, t, mu0, mu1, e: float) -> np.ndarray:
+    """AIPW (doubly robust) scores: their mean over any group is an unbiased estimate
+    of that group's average uplift, so group CIs come from their standard error."""
+    y, t = np.asarray(y, dtype=float), np.asarray(t, dtype=float)
+    return mu1 - mu0 + t * (y - mu1) / e - (1 - t) * (y - mu0) / (1 - e)
+
+
+class DRLearner:
+    """Kennedy (2023) DR-learner: cross-fitted outcome models give AIPW pseudo-outcomes,
+    which a final regressor maps to uplift. The propensity is the known design share."""
+    name = "DR-learner"
+
+    def __init__(self, seed: int = 0, n_folds: int = 2, **kw):
+        self.seed, self.n_folds, self.kw = seed, n_folds, kw
+        self.final = _reg(seed, **kw)
+
+    def fit(self, X, y, t):
+        X, y, t = np.asarray(X), np.asarray(y), np.asarray(t).astype(int)
+        self.e = t.mean()
+        folds = np.random.default_rng(self.seed).integers(0, self.n_folds, len(y))
+        mu0, mu1 = np.empty(len(y)), np.empty(len(y))
+        for k in range(self.n_folds):
+            tr, te = folds != k, folds == k
+            m = TLearner(self.seed, **self.kw).fit(X[tr], y[tr], t[tr])
+            mu1[te] = m.m1.predict_proba(X[te])[:, 1]
+            mu0[te] = m.m0.predict_proba(X[te])[:, 1]
+        self.final.fit(X, dr_pseudo_outcomes(y, t, mu0, mu1, self.e))
+        return self
+
+    def predict(self, X):
+        return self.final.predict(X)
+
+
+def segment_effects(psi, segment, alpha: float = 0.05) -> pd.DataFrame:
+    """Average uplift per segment from DR pseudo-outcomes, with normal CIs."""
+    from scipy import stats
+
+    z = stats.norm.ppf(1 - alpha / 2)
+    g = pd.DataFrame({"psi": psi, "segment": segment}).groupby("segment")["psi"]
+    out = g.agg(effect="mean", sd="std", n="size")
+    se = out.sd / np.sqrt(out.n)
+    return out.assign(ci_low=out.effect - z * se, ci_high=out.effect + z * se).drop(columns="sd")
+
+
 MODELS = [RandomModel, SLearner, TLearner, ClassTransformation, XLearner]
 
 

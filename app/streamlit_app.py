@@ -10,7 +10,7 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from src.policy import add_profit, best_k  # noqa: E402
+from abkit.policy import add_profit, best_k  # noqa: E402
 
 RES = ROOT / "reports" / "results"
 
