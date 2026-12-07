@@ -5,8 +5,8 @@
 - Processed a 14M-row randomized ad experiment with PySpark and DuckDB. DuckDB group-bys over
   Parquet ran in 0.22 s, against 9.5 s for pandas on CSV (43× faster, 5× less memory).
 - Validated the experiment (SRM p = 0.999, max |SMD| 0.049) and estimated a 27% lift in visits
-  (95% CI 26.2–28.0%). Found a faint feature–treatment leak (randomization AUC 0.508) that
-  regression adjustment corrects, cutting the effect estimate from 1.03 to 0.77 points.
+  (95% CI 26.2–28.0%). Detected a faint feature–treatment leak (randomization AUC 0.508), and
+  showed that regression adjustment moves the effect estimate from 1.03 to 0.77 points.
 - Simulated 1,000 A/A tests to show that daily peeking inflates false positives to 26%, and
   implemented an always-valid mSPRT that holds them at 2%.
 - Built and compared 9 uplift models (S/T/X/DR-learners, causal forest, linear baselines). The
