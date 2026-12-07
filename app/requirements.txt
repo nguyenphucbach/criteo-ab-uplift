@@ -1,0 +1,4 @@
+# Streamlit Community Cloud reads this file (next to the entrypoint) before the root one.
+streamlit>=1.35
+pandas>=2.1
+numpy>=1.26

@@ -17,6 +17,7 @@ flowchart LR
     B --> E[03 Uplift<br/>S/T/X-learner, class transf.<br/>Qini, AUUC]
     E --> F[Policy simulation<br/>+ SHAP + decile check]
     F --> G[Streamlit app]
+    B --> H[04 Extensions<br/>paper reproduction, DR-learner,<br/>causal forest, conversion]
 ```
 
 ## Key results
@@ -40,8 +41,9 @@ flowchart LR
 
 - The Wald and bootstrap CIs agree to 4 decimal places.
 - Regression adjustment moves the visit estimate from 1.03 to 0.77 points, more than sampling
-  noise allows. Together with the 0.508 randomization AUC, this suggests the pooled tests differ
-  in treatment ratio and base rate. See the write-up.
+  noise allows. Together with the 0.508 randomization AUC, this points to a faint
+  feature–treatment leak. The paper says v2 removed the v1 leak, and its 300-sample test cannot
+  see the remaining one (notebook 04). See the write-up.
 - **Peeking:** checking an A/A test 30 times and stopping at p < 0.05 gives a **26.4%** false
   positive rate. An always-valid **mSPRT** keeps it at **2.0%**.
 
@@ -74,6 +76,45 @@ at k = 11%, at about $6.2k, while random targeting at the same k loses money.
 | ![Qini curves](reports/figures/qini_curves.png) | ![Policy](reports/figures/policy.png) |
 | ![Deciles](reports/figures/deciles.png) | ![Peeking](reports/figures/peeking.png) |
 
+**Extensions** ([notebook 04](notebooks/04_extensions.ipynb))
+
+*Reproducing Diemert et al. (2021).* We followed their Sec. 5.2 protocol: an 80/20 split,
+linear Two-Model, CVT and MOM models, and a stratified 5-fold grid search.
+
+| Check | Paper | Ours |
+|---|---|---|
+| Rows, treatment ratio, visit and conversion rates | 13,979,592; 85%; 4.70%; 0.29% | identical |
+| Treatment predictability (C2ST, 300 samples) | p = 0.137 | p = 0.52 (at 14M rows: AUC 0.508, not random) |
+| Log-loss gain over a dummy classifier, visit / conversion | 34.7% / 32.2% | 41.0% / 37.2% (LR), 45.8% / 37.4% (LightGBM) |
+| Models separate from random | from about 1M test points | from 50k points |
+| Best models separate from each other | from 1M points | not at 1M points (LightGBM vs Two-Model LR) |
+
+| Model, paper protocol (2.8M test users) | Qini | Uplift @10% |
+|---|---|---|
+| S-learner (LightGBM) | **0.094** | 6.65 pts |
+| Two-Model (LR) | 0.089 | 6.84 pts |
+| MOM (Ridge) | 0.084 | 6.19 pts |
+| CVT (LR) | 0.081 | 4.94 pts |
+| Random | −0.004 | 1.07 pts |
+
+The paper reports these results only as a plot, so there is no table to match number for
+number. Its conclusion holds: telling strong uplift models apart takes millions of test users.
+
+*Uncertainty on uplift.*
+- **DR-learner** (Qini 0.087): the top decile is predicted at +6.3 points, and its AIPW estimate
+  is +5.8 points (CI 5.4–6.1). In 7 of 10 deciles the prediction falls inside the AIPW 95% CI.
+- **Causal forest** (EconML, 1M training rows; Qini 0.088): 21% of users have a 95% CI entirely
+  above zero, and 0.05% entirely below. It shrinks the top decile, predicting +4.2 points where
+  AIPW shows +5.9.
+
+*Conversion uplift* (8,155 converters in the test set):
+
+| Model | Qini (bootstrap 95% CI) | Uplift @10% |
+|---|---|---|
+| S-learner | **0.184** [0.149, 0.209] | 0.80 pts (overall ATE 0.12 pts) |
+| X-learner | 0.155 [0.118, 0.183] | 0.76 pts |
+| Random | 0.019 [0.006, 0.034] | 0.10 pts |
+
 **Engine benchmark** (mean outcome by group over 14M rows, each engine in a fresh process,
 Ubuntu 24.04 on WSL2, 16 cores; `python -m abkit.bench`):
 
@@ -92,10 +133,10 @@ DuckDB wins. Spark's job overhead only pays off when the data is spread across a
 
 ```bash
 python -m venv .venv && .venv/Scripts/activate      # or source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt && pip install -e .
 python -m abkit.ingest            # download (311 MB) + CSV -> Parquet, checks 13,979,592 rows
 python -m abkit.bench             # engine benchmark
-python notebooks/build.py       # executes the 3 notebooks, writes reports/results + figures
+python notebooks/build.py         # executes the 4 notebooks, writes reports/results + figures
 streamlit run app/streamlit_app.py
 pytest -q
 ```
@@ -106,13 +147,21 @@ needs Hadoop's `winutils.exe` and `hadoop.dll`.
 
 ## Repo layout
 
-```
-abkit/ingest.py CSV -> Parquet (DuckDB / Spark), loader     abkit/checks.py  SRM, SMD, randomization AUC, compliance
-abkit/ab_stats.pyz-test, CIs, bootstrap, MDE, Lin/CUPED,     abkit/uplift.py  meta-learners, Qini/AUUC, deciles
-                CACE, Holm, peeking, mSPRT                  abkit/policy.py  targeting + profit simulation
-notebooks/      3 executed notebooks (built by build.py)    app/            Streamlit policy simulator
-reports/        writeup.md, results/*.csv|json, figures/    tests/          pytest (Qini checked against scikit-uplift)
-```
+`abkit/` is a small installable experimentation library (`pip install -e .`), with 38 tests and
+99% coverage. See [docs/API.md](docs/API.md).
+
+| Path | Contents |
+|---|---|
+| `abkit/ingest.py`, `abkit/bench.py` | CSV to Parquet (DuckDB or Spark), loader, engine benchmark |
+| `abkit/checks.py` | SRM, SMD, randomization AUC, compliance |
+| `abkit/ab_stats.py` | z-test, CIs, bootstrap, MDE, Lin/CUPED, CACE, Holm, peeking, mSPRT |
+| `abkit/uplift.py` | S/T/X/DR-learners, class transformation, Qini/AUUC, deciles, AIPW segment effects |
+| `abkit/paper.py` | Diemert et al. protocol: TM/CVT/MOM, grid search, separability, C2ST |
+| `abkit/policy.py` | targeting and profit simulation |
+| `notebooks/` | 4 executed notebooks, built by `build.py` |
+| `app/` | Streamlit policy simulator |
+| `reports/` | `writeup.md`, `results/`, `figures/` |
+| `tests/` | pytest; Qini is checked against scikit-uplift |
 
 ## Data and citation
 
@@ -121,5 +170,8 @@ from the scikit-uplift mirror used by `sklift.datasets.fetch_criteo()`.
 
 > Diemert, E., Betlei, A., Renaudin, C., Amini, M.-R. (2018). *A Large Scale Benchmark for Uplift
 > Modeling.* AdKDD Workshop, KDD.
+>
+> Diemert, E., Betlei, A., Renaudin, C., Amini, M.-R., Gregoir, T., Rahier, T. (2021). *A Large Scale
+> Benchmark for Individual Treatment Effect Prediction and Uplift Modeling.* arXiv:2111.10106.
 
 The features are anonymized, so SHAP shows which `f` columns drive uplift (f3, f8, f6), not why.

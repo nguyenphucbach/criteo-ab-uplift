@@ -26,7 +26,8 @@ judged on data where we never see the same user both treated and untreated.
   | pandas reading the CSV | 9.5 s | 855 MB |
 
   On a single machine, Spark's job overhead dominates. Its value is in scaling out to a cluster.
-- **Code:** statistics live in the `abkit` package as tested functions (19 tests). The Qini/AUUC code is
+- **Code:** statistics live in the installable `abkit` package as tested functions (38 tests,
+  99% coverage). The Qini/AUUC code is
   checked against scikit-uplift, the CI code against statsmodels, and coverage against
   simulation. Notebooks only call them.
 
@@ -52,9 +53,11 @@ judged on data where we never see the same user both treated and untreated.
   is no pre-period metric) narrows the visit CI by 10%. It also lowers the estimate from 1.03 to
   0.77 points, a shift several standard errors wide.
   - In a single clean randomization, adjustment should not move the estimate this much.
-  - Our reading: the dataset pools several tests. If those tests differ in treatment ratio and
-    base rate, the raw difference in means mixes them, and the features partly encode which
-    test a user came from.
+  - Our reading: features carry a faint trace of treatment (AUC 0.508). The dataset pools
+    several tests. Diemert et al. (2021) say v2 subsampled every test to one treatment ratio
+    to remove the v1 leak, and their 300-sample C2ST finds nothing (we reproduce p = 0.52).
+    At 14M rows, though, the residual is detectable, and adjustment removes the part of the
+    raw difference that it explains. The cause cannot be pinned down without a test ID.
   - We report the adjusted figure as the more conservative estimate. Every version is strongly
     positive.
 - **Effect of seeing an ad (CACE).** Comparing exposed with unexposed users is biased, because
@@ -86,11 +89,59 @@ judged on data where we never see the same user both treated and untreated.
 - **SHAP.** A surrogate model (R² = 0.995) ranks f3, f8 and f6 as the main drivers of predicted
   uplift. The features are anonymized, so this says where the signal lives, not what it means.
 
+## Reproducing the benchmark paper
+
+We followed the uplift protocol of Diemert et al. (2021, Sec. 5.2) and compared our results with
+theirs (notebook 04).
+
+- **Protocol.**
+  - Data: an 80/20 split.
+  - Models: linear Two-Model (logistic regression), class-variable transformation (logistic
+    regression) and modified outcome (ridge).
+  - Tuning: the paper's grids, with a stratified 5-fold CV run on a 1M-row train subsample.
+  - Evaluation: Qini on test subsamples from 1k to 2.8M users, 20 draws each.
+- **Where we agree with the paper.**
+  - Dataset facts (rows, 85% treatment, 4.70% visit and 0.29% conversion rates) are identical.
+  - Their 300-sample C2ST finds no treatment signal, and neither does ours (p = 0.52).
+  - Features predict outcomes well. We see slightly higher log-loss gains than their Table 4
+    (41% and 37% with logistic regression, against 34.7% and 32.2%).
+  - All models beat random from about 50k test users onward.
+  - The strongest models (LightGBM S-learner, Qini 0.094, and Two-Model LR, 0.089) still cannot
+    be told apart at 1M test users. This matches the paper's point that separating uplift
+    models takes millions of observations.
+- **Limits of the comparison.**
+  - The paper reports these results only as a plot, with an AUUC variant it does not define.
+  - It used 104 engineered features that the public file does not contain.
+  - We therefore compare conclusions, not decimals.
+  - Its "relative average uplift" row (68.7% / 37.2%) does not match the plain treated/control
+    ratio (27.1% / 59.4%), so that row likely uses another definition.
+
+## Uncertainty on uplift and conversion
+
+- **DR-learner.** It is cross-fitted, and its final model is LightGBM. It reaches Qini 0.087.
+  - Doubly robust (AIPW) scores, built on the test set from train-only outcome models, give
+    each predicted-uplift decile an honest effect estimate with a CI.
+  - The top decile is predicted at +6.3 points; its AIPW estimate is +5.8 points (5.4–6.1).
+  - In 7 of 10 deciles the prediction lies inside the CI. The misses are near-zero deciles and
+    a bottom decile predicted negative that is actually slightly positive.
+- **Causal forest.** We used EconML, trained on 1M rows; it reaches Qini 0.088.
+  - 21% of test users have a 95% CI entirely above zero, and almost none (0.05%) entirely below.
+    The ad helps a minority of users clearly and hurts essentially no one.
+  - The forest shrinks extremes: it predicts +4.2 points for the top decile, where AIPW shows
+    +5.9.
+- **Conversion uplift.** The test set has 8,155 converters.
+  - The S-learner reaches Qini 0.184, with a bootstrap CI of 0.149–0.209.
+  - Its top 10% show +0.80 points of conversion uplift, against an overall ATE of 0.12 points.
+  - The model ranking is less stable than for visits, and the CIs overlap.
+  - Random scores also come out slightly positive (0.019). This is a reminder to read rare-outcome
+    Qini values against the random baseline.
+
 ## Limitations
 
-- The pooled-test structure affects both the ATE and the uplift labels. A per-test analysis
+- The pooled-test structure may affect both the ATE and the uplift labels. A per-test analysis
   would need the test ID, which the public data does not include.
-- Conversion uplift was not modeled; there are too few positives for stable rankings.
+- Rebuilding the Parquet does not keep row order, so random splits and the randomization AUC
+  move slightly between rebuilds (for example, AUC 0.508–0.510). Conclusions do not change.
 - Dollar figures are scenarios only.
 
 ## Reproduce
@@ -102,4 +153,5 @@ streamlit run app/streamlit_app.py
 ```
 
 *Data:* Diemert et al. (2018), *A Large Scale Benchmark for Uplift Modeling*, AdKDD.
-Non-commercial use.
+Diemert et al. (2021), *A Large Scale Benchmark for Individual Treatment Effect Prediction and
+Uplift Modeling*, arXiv:2111.10106. Non-commercial use.

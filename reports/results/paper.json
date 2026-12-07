@@ -1,0 +1,74 @@
+{
+  "c2st": {
+    "median_loss_treatment": 0.4697780907154083,
+    "median_loss_random": 0.46701034903526306,
+    "p_value": 0.521594684385382
+  },
+  "dummy_improvement": {
+    "visit": {
+      "paper": 34.74,
+      "ours, logistic regression": 41.0020327784084,
+      "ours, LightGBM": 45.75010354839078
+    },
+    "conversion": {
+      "paper": 32.22,
+      "ours, logistic regression": 37.176637756510864,
+      "ours, LightGBM": 37.38856818202676
+    }
+  },
+  "protocol": {
+    "qini": {
+      "S-learner (LightGBM)": 0.0943411162008054,
+      "Two-Model (LR)": 0.08887110308647135,
+      "MOM (Ridge)": 0.08372284141073529,
+      "CVT (LR)": 0.08128679563414798,
+      "Random": -0.0035636091368904726
+    },
+    "auuc": {
+      "S-learner (LightGBM)": 0.036992647240794214,
+      "Two-Model (LR)": 0.03482362351576758,
+      "MOM (Ridge)": 0.032778726976334285,
+      "CVT (LR)": 0.03206253230219502,
+      "Random": -0.001406046564366305
+    },
+    "uplift@10%": {
+      "S-learner (LightGBM)": 0.06645610910212457,
+      "Two-Model (LR)": 0.06837736192045854,
+      "MOM (Ridge)": 0.06192518857899054,
+      "CVT (LR)": 0.049425356011185806,
+      "Random": 0.010676320246981029
+    },
+    "uplift@20%": {
+      "S-learner (LightGBM)": 0.03970286722076241,
+      "Two-Model (LR)": 0.039407580904003675,
+      "MOM (Ridge)": 0.03693006604656693,
+      "CVT (LR)": 0.03650283096630341,
+      "Random": 0.010117776502881162
+    },
+    "uplift@30%": {
+      "S-learner (LightGBM)": 0.02957535856736375,
+      "Two-Model (LR)": 0.02909583077504639,
+      "MOM (Ridge)": 0.027837608431318772,
+      "CVT (LR)": 0.02854413575483343,
+      "Random": 0.009726601474967664
+    }
+  },
+  "separability": {
+    "1000": {
+      "best linear vs random overlap": true,
+      "LightGBM vs best linear overlap": true
+    },
+    "5000": {
+      "best linear vs random overlap": true,
+      "LightGBM vs best linear overlap": true
+    },
+    "50000": {
+      "best linear vs random overlap": false,
+      "LightGBM vs best linear overlap": true
+    },
+    "1000000": {
+      "best linear vs random overlap": false,
+      "LightGBM vs best linear overlap": true
+    }
+  }
+}
