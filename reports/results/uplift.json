@@ -1,0 +1,18 @@
+{
+  "best_model": "S-learner",
+  "best_params": {
+    "num_leaves": 63,
+    "n_estimators": 600,
+    "learning_rate": 0.03
+  },
+  "seed_qini_mean": 0.09339550848155796,
+  "seed_qini_sd": 0.002620958537288652,
+  "tuned": {
+    "model": "S-learner (tuned)",
+    "qini": 0.09052647395172778,
+    "auuc": 0.03548288760614299,
+    "uplift@10%": 0.06390612368512985,
+    "uplift@20%": 0.03985446762933029,
+    "uplift@30%": 0.02950531689170814
+  }
+}

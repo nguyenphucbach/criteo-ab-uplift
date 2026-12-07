@@ -1,0 +1,9 @@
+check,result,pass
+Row count,"13,979,592",True
+SRM vs 85% design,"share 85.0000%, p = 0.999",True
+SRM vs 84.6% (plan),p = 0,False
+Covariate balance,max |SMD| = 0.0488 (f3),True
+Randomization AUC,"0.5083 [0.5067, 0.5098]",True
+Exposure in control,0 users,True
+Exposure among treated,3.60%,True
+MDE visit / conversion,1.05% / 4.76% relative,True

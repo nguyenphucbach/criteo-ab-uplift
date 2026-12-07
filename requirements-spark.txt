@@ -1,0 +1,3 @@
+# Optional: needs Java 17 (and winutils.exe on Windows) for PySpark
+pyspark>=3.5
+setuptools  # PySpark 3.5 imports distutils, removed in Python 3.12
