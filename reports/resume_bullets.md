@@ -2,6 +2,8 @@
 
 **A/B Testing & Uplift Modeling on 14M Users (Criteo)** | Python, PySpark, DuckDB, LightGBM, EconML, Streamlit
 
+Links: [GitHub](https://github.com/nguyenphucbach/criteo-ab-uplift) · [Live app](https://criteo-ab-uplift-eezo9x3nhznxazeaiubmdy.streamlit.app)
+
 - Processed a 14M-row randomized ad experiment with PySpark and DuckDB. DuckDB group-bys over
   Parquet ran in 0.22 s, against 9.5 s for pandas on CSV (43× faster, 5× less memory).
 - Validated the experiment (SRM p = 0.999, max |SMD| 0.049) and estimated a 27% lift in visits

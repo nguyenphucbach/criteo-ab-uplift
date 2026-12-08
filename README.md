@@ -9,6 +9,8 @@ eligible users actually saw an ad, and among them visit probability rose by **28
 Targeting the **top 30%** of users by predicted uplift captures **86%** of all incremental
 visits, **2.9×** as many as targeting 30% at random.
 
+**Live app:** [Streamlit app](https://criteo-ab-uplift-eezo9x3nhznxazeaiubmdy.streamlit.app), a targeting simulator to pick the share of users to reach.
+
 ```mermaid
 flowchart LR
     A[criteo.csv.gz<br/>3.2 GB, 14M rows] -->|abkit/ingest.py<br/>DuckDB or PySpark| B[(Parquet<br/>partitioned by treatment)]
